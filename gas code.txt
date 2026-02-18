@@ -1,0 +1,84 @@
+#include <ESP8266WiFi.h>
+#include <ESP8266WebServer.h>
+
+// WiFi credentials
+const char* ssid = "hp lap"; // Replace with your Wi-Fi name
+const char* password = "12345678";       // Replace with your Wi-Fi password
+
+// Gas sensor and threshold
+const int gasSensorPin = A0; // MQ2 analog output pin
+const int gasThreshold = 300; // Adjusted threshold for detection
+
+// Buzzer pin
+const int buzzerPin = D1; // Replace D1 with the GPIO pin connected to the buzzer
+
+// Web server
+ESP8266WebServer server(80);
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(gasSensorPin, INPUT);
+  pinMode(buzzerPin, OUTPUT);
+  digitalWrite(buzzerPin, LOW); // Ensure buzzer is off initially
+
+  // Connect to WiFi
+  Serial.println("Connecting to WiFi...");
+  WiFi.begin(ssid, password);
+  
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(1000);
+    Serial.print(".");
+  }
+
+  Serial.println("\nWiFi connected!");
+  Serial.print("IP Address: ");
+  Serial.println(WiFi.localIP());
+
+  // Define web server routes
+  server.on("/", HTTP_GET, handleGasLevel);
+  server.on("/ip", HTTP_GET, handleIP); // Route to share the IP address
+  server.begin();
+  Serial.println("Web server started.");
+}
+
+void loop() {
+  // Handle web server requests
+  server.handleClient();
+
+  // Continuously read gas sensor values and control buzzer
+  int gasLevel = analogRead(gasSensorPin);
+  Serial.print("Gas Level: ");
+  Serial.println(gasLevel);
+
+  if (gasLevel > gasThreshold) {
+    digitalWrite(buzzerPin, HIGH); // Turn on buzzer
+    Serial.println("WARNING: Gas detected!");
+  } else {
+    digitalWrite(buzzerPin, LOW); // Turn off buzzer
+  }
+
+  delay(1000); // Wait for 1 second
+}
+
+// Handle gas level requests
+void handleGasLevel() {
+  int gasLevel = analogRead(gasSensorPin); // Read gas sensor value
+  String response;
+
+  if (gasLevel > gasThreshold) {
+    response = "Gas Detected! Level: " + String(gasLevel);
+    Serial.println("WARNING: Gas detected! Level: " + String(gasLevel)); // Log to Serial Monitor
+    digitalWrite(buzzerPin, HIGH); // Ensure buzzer is active
+  } else {
+    response = "Gas Level: " + String(gasLevel);
+    digitalWrite(buzzerPin, LOW); // Ensure buzzer is inactive
+  }
+
+  server.send(200, "text/plain", response); // Send response to Flutter app
+}
+
+// Handle IP address requests
+void handleIP() {
+  String ip = WiFi.localIP().toString();
+  server.send(200, "text/plain", ip); // Send the IP address to the Flutter app
+}
